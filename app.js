@@ -21,37 +21,66 @@ function scene(mode,depth=0,on=true,lamp=false,label='结构示意 · 非实测'
  let report=mode==='report'?'<rect x="24" y="47" width="160" height="137" rx="12" fill="#e5f1fa"/><text x="39" y="73" fill="#18334a" font-size="15">平行试验 · 示值</text><text x="39" y="101" fill="#18334a" font-size="18" font-weight="bold">66 / 68 / 67</text><path d="M39 115h130" stroke="#9db7c9"/><text x="39" y="141" fill="#18334a" font-size="15">极差 2 ≤ 4</text><text x="39" y="164" fill="#205838" font-size="15">结果 67（0.1 mm）</text>':'';
  return '<span class="sceneBadge">'+label+'</span><svg viewBox="0 0 460 232" role="img" aria-label="针入度试验器示意：针杆向下贯入水中试样"><defs><linearGradient id="m'+suffix+'" x2="1" y2="0"><stop stop-color="#546e7e"/><stop offset=".48" stop-color="#e0e8eb"/><stop offset="1" stop-color="#8096a4"/></linearGradient></defs><path d="M20 210H438M20 193H438" stroke="#345365"/><path d="M224 208V36h118v172" fill="#899fac" stroke="#c2d0da" stroke-width="2"/><rect x="302" y="33" width="27" height="151" rx="3" fill="url(#m'+suffix+')"/><path d="M315 51h10m-10 12h10m-10 12h10m-10 12h10m-10 12h10m-10 12h10m-10 12h10" stroke="#435967"/><rect x="305" y="20" width="82" height="36" rx="6" fill="#415b6c" stroke="#7e9bac"/><rect x="313" y="27" width="66" height="22" rx="3" fill="'+(on?'#beccae':'#6e7f75')+'"/><text x="346" y="43" text-anchor="middle" fill="#253927" font-size="13" font-family="monospace">'+(on?(mode==='read'?'6.60':mode==='zero'?'0.00':'SYD'):'OFF')+'</text><rect x="247" y="52" width="30" height="68" rx="4" fill="url(#m'+suffix+')"/><path d="M200 178h123l-11 23H211z" fill="#9bc1ca44" stroke="#90b6c7"/><path d="M199 156Q263 149 325 156l-9 41H207z" fill="'+(water?'#4ec4ea66':'#6a9aad22')+'" stroke="#77a9bd"/><path d="M222 174h77l-7 23h-63z" fill="#7d6a57" stroke="#e0b478"/><path d="M226 174Q260 167 295 174Q260 180 226 174" fill="#453429" stroke="#956947"/>'+(lamp?'<path d="M206 111l65 59-57 0z" fill="#ffd27f55"/><circle cx="206" cy="111" r="6" fill="#ffe2a3"/>':'')+'<g transform="translate(0 '+d+')" style="transition:transform .16s linear"><path d="M262 83v47" stroke="#eef3ef" stroke-width="6"/><path d="M262 124v48" stroke="#edf4f2" stroke-width="2"/><path d="M260 164l2 8 2-8" fill="#ffcd82"/></g>'+(mode==='principle'||mode==='run'||mode==='read'?'<path d="M284 173v22m-5-22h10m-10 22h10" stroke="#ffcc83" stroke-width="1.5"/><text x="288" y="186" fill="#ffdfa5" font-size="13">深度</text>':'')+'<rect x="185" y="200" width="221" height="22" rx="4" fill="#0c1c2b" stroke="#7191a6"/><circle cx="213" cy="211" r="4" fill="'+(on?'#9ee7ad':'#77848c')+'"/><circle cx="227" cy="211" r="4" fill="#ced7d6"/><text x="260" y="215" fill="#e6edf1" font-size="12">SYD-2801F</text>'+points+report+(!points&&!report?'<text x="23" y="129" fill="#c1d8e7" font-size="16">数显标尺</text><path d="M109 123h117" stroke="#7fa3bb" stroke-dasharray="4 4"/><text x="23" y="172" fill="#c1d8e7" font-size="16">恒温水浴</text><path d="M109 166h86" stroke="#7fa3bb" stroke-dasharray="4 4"/>':'')+'</svg>';
 }
-let step=0,playing=false,frame=0,elapsed=0,last=0;
+let step=0,playing=false,frame=0,elapsed=0,last=0,token=0,recorded=false;
+const player=$('narration');
+const voiceFile=i=>'syd-lesson-'+String(i+1).padStart(2,'0')+'.mp3';
+function initAudio(){
+ const path=voiceFile(step);
+ player.src=path;
+ $('directAudio').href=path;
+ $('directAudio').hidden=true;
+ $('voiceNote').textContent='配音已内置，点「开始播放」即可收听。';
+}
+function narrationIssue(){
+ if(!playing||!recorded)return;
+ stopLesson();
+ $('voiceNote').textContent='手机没有开始播放音频。可点下方链接直接收听，或取消配音后继续看动画。';
+ $('directAudio').hidden=false;
+}
 function showLesson(){
  const [category,title,copy,mode]=lessons[step];
  $('lessonCat').textContent=category;$('counter').textContent=(step+1)+' / '+lessons.length;$('lessonTitle').textContent=title;$('script').textContent=copy;
  $('lessonScene').innerHTML=scene(mode,({contact:0,zero:0,read:15,run:-20})[mode]??-26,true,mode==='contact','分镜动画 · 教学示意');
  $('prev').disabled=step===0;$('next').disabled=step>=lessons.length-1;
- $('progress').value=0;
+ $('progress').value=0;elapsed=0;initAudio();
  $('chapters').innerHTML=titles.map((t,i)=>'<button class="'+(t===category?'selected':'')+'" data-chapter="'+i+'">'+(i+1)+'　'+t+'</button>').join('');
 }
-function stopLesson(){playing=false;cancelAnimationFrame(frame);window.speechSynthesis?.cancel();$('play').textContent='开始播放';}
-function changeLesson(i){stopLesson();step=Math.min(lessons.length-1,Math.max(0,i));showLesson();}
-function speakLesson(){
- if(!$('voice').checked||!window.speechSynthesis||typeof SpeechSynthesisUtterance==='undefined')return;
- const u=new SpeechSynthesisUtterance(lessons[step][1]+'。'+lessons[step][2]);u.lang='zh-CN';u.rate=Number($('speed').value);
- const voices=speechSynthesis.getVoices(),zh=voices.find(v=>v.lang.toLowerCase()==='zh-cn')||voices.find(v=>/^zh/i.test(v.lang));if(zh)u.voice=zh;
- u.onerror=()=>{$('voiceNote').textContent='此浏览器暂不能播报语音，可继续看字幕和动画。';};
- speechSynthesis.speak(u);
+function stopLesson(){playing=false;token++;cancelAnimationFrame(frame);player.pause();$('play').textContent=elapsed>0?'继续播放':'开始播放';}
+function changeLesson(i){stopLesson();step=Math.min(lessons.length-1,Math.max(0,i));showLesson();$('play').textContent='开始播放';}
+function finishLesson(){
+ let nx=lessons[step+1],end=$('stopChapter').checked&&(!nx||nx[0]!==lessons[step][0]);
+ stopLesson();elapsed=0;
+ if(nx&&!end){step++;showLesson();playLesson();}
+ else {$('play').textContent='重播本节';if(nx)$('voiceNote').textContent='本章已播完，点「下一节」继续。';}
 }
 function playLesson(){
  if(playing){stopLesson();return;}
- playing=true;elapsed=0;last=performance.now();$('play').textContent='暂停播放';speakLesson();
- const duration=Math.max(6500,lessons[step][2].length*275)/Number($('speed').value);
- const tick=now=>{if(!playing)return;elapsed+=now-last;last=now;const p=Math.min(1,elapsed/duration);$('progress').value=p*100;
- let mode=lessons[step][3],d=mode==='contact'?-30*(1-Math.min(1,p*2)):mode==='run'?15*Math.min(1,p*2):mode==='principle'?-22+37*Math.min(1,p*1.4):null;
- if(d!==null)$('lessonScene').querySelector('svg g[transform]').setAttribute('transform','translate(0 '+d+')');
- if(p>=1){let nx=lessons[step+1],end=$('stopChapter').checked&&(!nx||nx[0]!==lessons[step][0]);stopLesson();if(nx&&!end){step++;showLesson();playLesson();}return;}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);
+ playing=true;const ticket=++token;last=performance.now();$('play').textContent='暂停播放';
+ recorded=$('voice').checked;
+ if(recorded){
+  player.playbackRate=Number($('speed').value);
+  if(player.ended)player.currentTime=0;
+  $('voiceNote').textContent='正在播放内置普通话配音。';
+  $('directAudio').hidden=true;
+  player.play().catch(()=>{if(playing&&ticket===token)narrationIssue();});
+ }
+ const tick=now=>{
+  if(!playing||ticket!==token)return;
+  let p;
+  if(recorded){elapsed=player.currentTime*1000;p=Number.isFinite(player.duration)&&player.duration>0?player.currentTime/player.duration:0;}
+  else{elapsed+=(now-last)*Number($('speed').value);p=elapsed/Math.max(6500,lessons[step][2].length*275);}
+  last=now;p=Math.min(1,p);$('progress').value=p*100;
+  let mode=lessons[step][3],d=mode==='contact'?-30*(1-Math.min(1,p*2)):mode==='run'?15*Math.min(1,p*2):mode==='principle'?-22+37*Math.min(1,p*1.4):null;
+  if(d!==null)$('lessonScene').querySelector('svg g[transform]').setAttribute('transform','translate(0 '+d+')');
+  if(p>=1||recorded&&player.ended){finishLesson();return;}
+  frame=requestAnimationFrame(tick);
+ };frame=requestAnimationFrame(tick);
 }
+player.addEventListener('error',narrationIssue);
 $('play').onclick=playLesson;$('next').onclick=()=>changeLesson(step+1);$('prev').onclick=()=>changeLesson(step-1);
 $('chapters').onclick=e=>{const b=e.target.closest('[data-chapter]');if(b)changeLesson(lessons.findIndex(s=>s[0]===titles[+b.dataset.chapter]));};
-$('speed').onchange=()=>{if(playing){stopLesson();playLesson();}};
-$('voice').onchange=()=>{if(playing){window.speechSynthesis?.cancel();speakLesson();}};
+$('speed').onchange=()=>{if(playing&&recorded)player.playbackRate=Number($('speed').value);};
+$('voice').onchange=()=>{let resume=playing;stopLesson();elapsed=0;initAudio();$('play').textContent='开始播放';if(resume)playLesson();};
 const pointLabels=['A','B','C'], values=[6.60,6.80,6.70];
 const checks=['调平、洁针和装针','25 ℃ 恒温及 100 g 总荷重','灯下对针、置零与校核 5 s','无干扰完成三个不同测点','完成平行差复核、记录和关机'];
 const questionSet=[
